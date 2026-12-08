@@ -5,26 +5,40 @@ function calculateOperatorInfluence(board, size) {
   const counts = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
   const masks = [null, new Uint8Array(board.length), new Uint8Array(board.length)];
 
-  board.forEach((color, source) => {
-    if (!color) return;
-    const field = masks[color];
-    const sourceRow = Math.floor(source / size);
-    const sourceCol = source % size;
-
-    board.forEach((occupant, target) => {
-      if (occupant) return;
-      const rowOffset = Math.floor(target / size) - sourceRow;
-      const colOffset = target % size - sourceCol;
-      if (Math.abs(Math.abs(rowOffset) - Math.abs(colOffset)) > 2) return;
-
-      // Count a direction only once per color, even when several stones cover it.
-      directions.forEach(([rowSign, colSign], direction) => {
-        if (rowOffset * rowSign >= 0 && colOffset * colSign >= 0) {
-          field[target] |= 1 << direction;
-        }
-      });
-    });
+  const stones = [null, [], []];
+  board.forEach((color, index) => {
+    if (color) stones[color].push([Math.floor(index / size), index % size]);
   });
+
+  for (const color of [1, 2]) {
+    const field = masks[color];
+    for (const [sourceRow, sourceCol] of stones[color]) {
+      directions.forEach(([rowSign, colSign], direction) => {
+        const blockers = stones[3 - color].filter(([row, col]) => {
+          const down = (row - sourceRow) * rowSign;
+          const across = (col - sourceCol) * colSign;
+          return down >= 0 && across >= 0 && Math.abs(down - across) <= 2;
+        });
+
+        board.forEach((occupant, target) => {
+          if (occupant || (field[target] & (1 << direction))) return;
+          const row = Math.floor(target / size);
+          const col = target % size;
+          const down = (row - sourceRow) * rowSign;
+          const across = (col - sourceCol) * colSign;
+          if (down < 0 || across < 0 || Math.abs(down - across) > 2) return;
+
+          // An opposing stone casts a narrower shadow in the incident direction.
+          const screened = blockers.some(([blockerRow, blockerCol]) => {
+            const behindRow = (row - blockerRow) * rowSign;
+            const behindCol = (col - blockerCol) * colSign;
+            return behindRow >= 0 && behindCol >= 0 && Math.abs(behindRow - behindCol) <= 1;
+          });
+          if (!screened) field[target] |= 1 << direction;
+        });
+      });
+    }
+  }
 
   return masks.map(field => field && field.map(mask => counts[mask]));
 }

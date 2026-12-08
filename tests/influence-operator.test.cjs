@@ -51,3 +51,35 @@ test('Different directions add and each color has its own field', () => {
   assert.equal(black[target], 2);
   assert.equal(white[target], 1);
 });
+
+test('D16 and Q4 screen opposing influence as in the manually corrected field', () => {
+  const board = new Uint8Array(size * size);
+  board[point(3, 3)] = 1;
+  board[point(15, 15)] = 2;
+  const expectedRows = [
+    '++..+++++..........',
+    '++++++++...........',
+    '.++2.++............',
+    '.+2.++.............',
+    '++.+...............',
+    '++++...............',
+    '+++................',
+    '++.................',
+    '+..................',
+    '...................',
+    '..................-',
+    '.................--',
+    '................---',
+    '...............----',
+    '...............-.--',
+    '.............--.W-.',
+    '............--.W--.',
+    '...........--------',
+    '..........-----..--',
+  ];
+  const values = { '.': 0, '+': 1, '2': 2, '-': -1, W: -2 };
+
+  const [, black, white] = calculateOperatorInfluence(board, size);
+  const difference = Array.from(black, (value, index) => value - white[index]);
+  assert.deepEqual(difference, Array.from(expectedRows.join(''), symbol => values[symbol]));
+});
