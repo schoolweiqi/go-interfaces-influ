@@ -5,6 +5,8 @@ function calculateOperatorInfluence(board, size) {
   const counts = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
   const masks = [null, new Uint8Array(board.length), new Uint8Array(board.length)];
 
+  const reflectedMasks = [null, new Uint8Array(board.length), new Uint8Array(board.length)];
+  const last = size - 1;
   const stones = [null, [], []];
   board.forEach((color, index) => {
     if (color) stones[color].push([Math.floor(index / size), index % size]);
@@ -12,21 +14,33 @@ function calculateOperatorInfluence(board, size) {
 
   for (const color of [1, 2]) {
     const field = masks[color];
+    const reflected = reflectedMasks[color];
     for (const [sourceRow, sourceCol] of stones[color]) {
       directions.forEach(([rowSign, colSign], direction) => {
+        const directionBit = 1 << direction;
+        const rowEdgeDistance = rowSign > 0 ? last - sourceRow : sourceRow;
+        const colEdgeDistance = colSign > 0 ? last - sourceCol : sourceCol;
+        const rowInwardDistance = last - rowEdgeDistance;
+        const colInwardDistance = last - colEdgeDistance;
+
+        const inCorridor = (down, across) =>
+          down >= 0 && across >= 0 && Math.abs(down - across) <= 2 &&
+          !(down > 0 && rowInwardDistance >= 1 && across - down >= rowInwardDistance) &&
+          !(across > 0 && colInwardDistance >= 1 && down - across >= colInwardDistance);
+
         const blockers = stones[3 - color].filter(([row, col]) => {
           const down = (row - sourceRow) * rowSign;
           const across = (col - sourceCol) * colSign;
-          return down >= 0 && across >= 0 && Math.abs(down - across) <= 2;
+          return inCorridor(down, across);
         });
 
         board.forEach((occupant, target) => {
-          if (occupant || (field[target] & (1 << direction))) return;
+          if (occupant) return;
           const row = Math.floor(target / size);
           const col = target % size;
           const down = (row - sourceRow) * rowSign;
           const across = (col - sourceCol) * colSign;
-          if (down < 0 || across < 0 || Math.abs(down - across) > 2) return;
+          if (!inCorridor(down, across)) return;
 
           // An opposing stone casts a narrower shadow in the incident direction.
           const screened = blockers.some(([blockerRow, blockerCol]) => {
@@ -34,11 +48,21 @@ function calculateOperatorInfluence(board, size) {
             const behindCol = (col - blockerCol) * colSign;
             return behindRow >= 0 && behindCol >= 0 && Math.abs(behindRow - behindCol) <= 1;
           });
-          if (!screened) field[target] |= 1 << direction;
+          if (screened) return;
+          field[target] |= directionBit;
+          // In the strip between a second- or third-line stone and the edge,
+          // keep one reflected vote per direction in addition to the direct vote.
+          if ((down > 0 && rowEdgeDistance >= 1 && rowEdgeDistance <= 2 &&
+               Math.abs(across - (2 * rowEdgeDistance - down)) <= 2) ||
+              (across > 0 && colEdgeDistance >= 1 && colEdgeDistance <= 2 &&
+               Math.abs(down - (2 * colEdgeDistance - across)) <= 2)) {
+            reflected[target] |= directionBit;
+          }
         });
       });
     }
   }
 
-  return masks.map(field => field && field.map(mask => counts[mask]));
+  return masks.map((field, color) => field &&
+    field.map((mask, index) => counts[mask] + counts[reflectedMasks[color][index]]));
 }

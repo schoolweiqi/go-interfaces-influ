@@ -83,3 +83,34 @@ test('D16 and Q4 screen opposing influence as in the manually corrected field', 
   const difference = Array.from(black, (value, index) => value - white[index]);
   assert.deepEqual(difference, Array.from(expectedRows.join(''), symbol => values[symbol]));
 });
+
+test('R13 and B11 reproduce the reference narrowing and edge reflection', () => {
+  const board = new Uint8Array(size * size);
+  board[point(6, 16)] = 1;
+  board[point(8, 1)] = 2;
+  const expectedRows = [
+    '........+..........',
+    '........-..++......',
+    '.......---++++....2',
+    '......---..++++..22',
+    '.....---....++++222',
+    'W...---......+++222',
+    'WW.---........22.24',
+    'WW---........+++222',
+    'Q.WW........++++222',
+    'WW---......++++..22',
+    'WW.---....++++....2',
+    'W...---..++++......',
+    '.....---++++.......',
+    '......-..++........',
+    '......+............',
+    '.....+++.--........',
+    '....++++.---.......',
+    '...++++...---......',
+    '..++++.....---.....',
+  ];
+  const values = { '.': 0, '+': 1, '-': -1, '2': 2, '4': 4, W: -2, Q: -4 };
+  const expected = Array.from(expectedRows.join(''), symbol => values[symbol]);
+  const [, black, white] = calculateOperatorInfluence(board, size);
+  assert.deepEqual(Array.from(black, (value, index) => value - white[index]), expected);
+});
