@@ -16,6 +16,8 @@ function calculateOperatorInfluence(board, size) {
     const field = masks[color];
     const reflected = reflectedMasks[color];
     for (const [sourceRow, sourceCol] of stones[color]) {
+      const onRowEdge = sourceRow === 0 || sourceRow === last;
+      const onColEdge = sourceCol === 0 || sourceCol === last;
       directions.forEach(([rowSign, colSign], direction) => {
         const directionBit = 1 << direction;
         const rowEdgeDistance = rowSign > 0 ? last - sourceRow : sourceRow;
@@ -23,10 +25,17 @@ function calculateOperatorInfluence(board, size) {
         const rowInwardDistance = last - rowEdgeDistance;
         const colInwardDistance = last - colEdgeDistance;
 
-        const inCorridor = (down, across) =>
-          down >= 0 && across >= 0 && Math.abs(down - across) <= 2 &&
-          !(down > 0 && rowInwardDistance >= 1 && across - down >= rowInwardDistance) &&
-          !(across > 0 && colInwardDistance >= 1 && down - across >= colInwardDistance);
+        const inCorridor = (down, across) => {
+          if (down < 0 || across < 0) return false;
+          // Away from corners, the first line retains only the inward flank.
+          if (onRowEdge && !onColEdge &&
+              (rowInwardDistance !== 0 || down !== across + 2)) return false;
+          if (onColEdge && !onRowEdge &&
+              (colInwardDistance !== 0 || across !== down + 2)) return false;
+          return Math.abs(down - across) <= 2 &&
+            !(down > 0 && rowInwardDistance >= 1 && across - down >= rowInwardDistance) &&
+            !(across > 0 && colInwardDistance >= 1 && down - across >= colInwardDistance);
+        };
 
         const blockers = stones[3 - color].filter(([row, col]) => {
           const down = (row - sourceRow) * rowSign;

@@ -114,3 +114,15 @@ test('R13 and B11 reproduce the reference narrowing and edge reflection', () => 
   const [, black, white] = calculateOperatorInfluence(board, size);
   assert.deepEqual(Array.from(black, (value, index) => value - white[index]), expected);
 });
+
+test('A first-line T10 stone retains two thin inward diagonals', () => {
+  const board = new Uint8Array(size * size);
+  board[point(9, 18)] = 1;
+  const [, black, white] = calculateOperatorInfluence(board, size);
+  const expected = new Uint8Array(board.length);
+  for (let row = 0; row < size; row++) {
+    expected[point(row, 16 - Math.abs(row - 9))] = row === 9 ? 2 : 1;
+  }
+  assert.deepEqual(Array.from(black), Array.from(expected));
+  assert.ok(white.every(value => value === 0));
+});
