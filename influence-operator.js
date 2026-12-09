@@ -2,6 +2,7 @@
 
 function calculateOperatorInfluence(board, size) {
   const directions = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+  const neighbors = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const counts = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
   const masks = [null, new Uint8Array(board.length), new Uint8Array(board.length)];
 
@@ -18,6 +19,13 @@ function calculateOperatorInfluence(board, size) {
     for (const [sourceRow, sourceCol] of stones[color]) {
       const onRowEdge = sourceRow === 0 || sourceRow === last;
       const onColEdge = sourceCol === 0 || sourceCol === last;
+      const contact = !onRowEdge && !onColEdge
+        ? neighbors.filter(([dr, dc]) => board[(sourceRow + dr) * size + sourceCol + dc])
+        : [];
+      const [enemyRow, enemyCol] = contact.length === 1 &&
+        board[(sourceRow + contact[0][0]) * size + sourceCol + contact[0][1]] === 3 - color
+        ? contact[0] : [0, 0];
+
       directions.forEach(([rowSign, colSign], direction) => {
         const directionBit = 1 << direction;
         const rowEdgeDistance = rowSign > 0 ? last - sourceRow : sourceRow;
@@ -32,6 +40,16 @@ function calculateOperatorInfluence(board, size) {
               (rowInwardDistance !== 0 || down !== across + 2)) return false;
           if (onColEdge && !onRowEdge &&
               (colInwardDistance !== 0 || across !== down + 2)) return false;
+          if (enemyRow || enemyCol) {
+            const normal = enemyRow ? down : across;
+            const tangent = enemyRow ? across : down;
+            const facingEnemy = enemyRow * rowSign + enemyCol * colSign > 0;
+            if (facingEnemy) {
+              if (normal !== tangent - 2) return false;
+            } else if (normal !== tangent - 1 && normal !== tangent + 2) {
+              return false;
+            }
+          }
           return Math.abs(down - across) <= 2 &&
             !(down > 0 && rowInwardDistance >= 1 && across - down >= rowInwardDistance) &&
             !(across > 0 && colInwardDistance >= 1 && down - across >= colInwardDistance);

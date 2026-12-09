@@ -126,3 +126,25 @@ test('A first-line T10 stone retains two thin inward diagonals', () => {
   assert.deepEqual(Array.from(black), Array.from(expected));
   assert.ok(white.every(value => value === 0));
 });
+
+test('Opposing K10 and L10 stones with three liberties match the manual field', () => {
+  const board = new Uint8Array(size * size);
+  board[point(9, 9)] = 1;
+  board[point(9, 10)] = 2;
+  const topRows = [
+    '.+.-............+.-',
+    '..+.-..........+.-.',
+    '+..+.-........+.-..',
+    '.+..+.-......+.-..-',
+    '..+..+.-....+.-..-.',
+    '...+..+.-..+.-..-..',
+    '....+..+.-+.-..-...',
+    '.....+..++--..-....',
+    '......+..+-..-.....',
+  ];
+  const rows = [...topRows, '.......2....W......', ...topRows.slice().reverse()];
+  const values = { '.': 0, '+': 1, '-': -1, '2': 2, W: -2 };
+  const expected = Array.from(rows.join(''), symbol => values[symbol]);
+  const [, black, white] = calculateOperatorInfluence(board, size);
+  assert.deepEqual(Array.from(black, (value, index) => value - white[index]), expected);
+});
