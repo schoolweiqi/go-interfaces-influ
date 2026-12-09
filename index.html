@@ -67,6 +67,8 @@ textarea { box-sizing: border-box; width: 100%; min-height: 14rem; resize: verti
     <div id="paint-controls" role="group" aria-label="Изменение ручного влияния" hidden>
       <button id="paint-plus" aria-pressed="true">+1</button>
       <button id="paint-minus" aria-pressed="false">−1</button>
+      <button id="paint-plus-half" aria-pressed="false">+0,5</button>
+      <button id="paint-minus-half" aria-pressed="false">−0,5</button>
     </div>
     <label><input type="checkbox" id="influence" checked> Влияние</label>
     <label><input type="checkbox" id="mirror" checked> Зеркало</label>
@@ -86,13 +88,21 @@ textarea { box-sizing: border-box; width: 100%; min-height: 14rem; resize: verti
         <thead><tr><th scope="col">Разность</th><th scope="col">Пунктов</th></tr></thead>
         <tbody>
           <tr><th scope="row">−4</th><td id="influence-count--4">0</td></tr>
+          <tr id="influence-row--3.5" hidden><th scope="row">−3,5</th><td id="influence-count--3.5">0</td></tr>
           <tr><th scope="row">−3</th><td id="influence-count--3">0</td></tr>
+          <tr id="influence-row--2.5" hidden><th scope="row">−2,5</th><td id="influence-count--2.5">0</td></tr>
           <tr><th scope="row">−2</th><td id="influence-count--2">0</td></tr>
+          <tr id="influence-row--1.5" hidden><th scope="row">−1,5</th><td id="influence-count--1.5">0</td></tr>
           <tr><th scope="row">−1</th><td id="influence-count--1">0</td></tr>
+          <tr id="influence-row--0.5" hidden><th scope="row">−0,5</th><td id="influence-count--0.5">0</td></tr>
           <tr><th scope="row">0</th><td id="influence-count-0">0</td></tr>
+          <tr id="influence-row-0.5" hidden><th scope="row">+0,5</th><td id="influence-count-0.5">0</td></tr>
           <tr><th scope="row">+1</th><td id="influence-count-1">0</td></tr>
+          <tr id="influence-row-1.5" hidden><th scope="row">+1,5</th><td id="influence-count-1.5">0</td></tr>
           <tr><th scope="row">+2</th><td id="influence-count-2">0</td></tr>
+          <tr id="influence-row-2.5" hidden><th scope="row">+2,5</th><td id="influence-count-2.5">0</td></tr>
           <tr><th scope="row">+3</th><td id="influence-count-3">0</td></tr>
+          <tr id="influence-row-3.5" hidden><th scope="row">+3,5</th><td id="influence-count-3.5">0</td></tr>
           <tr><th scope="row">+4</th><td id="influence-count-4">0</td></tr>
           <tr id="influence-other-row" hidden><th scope="row">Другие значения</th><td id="influence-other">0</td></tr>
         </tbody>
@@ -418,7 +428,7 @@ function probeLadder(board, anchor, runner, sx, sy, phase) {
 
 function calculateLadders(board) {
   const probes = [null, [], []];
-  const totals = [null, new Uint8Array(area), new Uint8Array(area)];
+  const totals = [null, new Float32Array(area), new Float32Array(area)];
   for (const color of [1, 2]) {
     for (const [sx, sy] of directions) {
       const matrix = new Uint8Array(area * 2);
@@ -426,7 +436,7 @@ function calculateLadders(board) {
         for (let phase = 0; phase < 2; phase++) {
           const outcome = probeLadder(board, anchor, color, sx, sy, phase);
           matrix[anchor * 2 + phase] = outcome;
-          if (outcome === ESCAPED) totals[color][anchor]++;
+          if (outcome === ESCAPED) totals[color][anchor] += 0.5;
         }
       }
       probes[color].push(matrix);
@@ -492,6 +502,11 @@ let calculatedModel;
 let calculatedBoard;
 let calculatedMirror;
 const position = () => history[cursor];
+const paintSteps = [
+  ['paint-plus', 1], ['paint-minus', -1],
+  ['paint-plus-half', 0.5], ['paint-minus-half', -0.5]
+];
+const formatInfluence = value => String(value).replace('.', ',').replace('-', '−');
 const manualMode = () => get('paint-mode').value === 'manual';
 const stoneName = color => color === 1 ? 'чёрный' : 'белый';
 const coordinate = index => letters[index % size] + (size - Math.floor(index / size));
@@ -522,11 +537,10 @@ function manualValueAt(frame, index) {
 function draw() {
   const frame = position();
   const model = get('model').value;
-  const isLadder = model === 'ladder';
   get('mirror').disabled = model !== 'geometry';
   const mirror = model === 'geometry' && get('mirror').checked;
   if (frame.board !== calculatedBoard || mirror !== calculatedMirror || model !== calculatedModel) {
-    ladderResults = isLadder ? calculateLadders(frame.board) : null;
+    ladderResults = model === 'ladder' ? calculateLadders(frame.board) : null;
     weightedResults = model === 'weighted' ? calculateWeighted(frame.board) : null;
     geometryMasks = model === 'geometry' ? calculate(frame.board, mirror) : null;
     const operatorTotals = model === 'operator' ? calculateOperatorInfluence(frame.board, size) : null;
@@ -578,7 +592,7 @@ function draw() {
           ctx.fill();
         });
       } else {
-        ctx.fillStyle = influenceColor(black, white, isLadder ? .055 : .11);
+        ctx.fillStyle = influenceColor(black, white, .11);
         ctx.fillRect(x - half, y - half, spacing, spacing);
       }
     });
@@ -620,7 +634,7 @@ function draw() {
       if (!delta && (manual || !totals[1][index])) return;
       ctx.fillStyle = '#201d27';
       ctx.font = 'bold 16px system-ui';
-      ctx.fillText(delta > 0 ? '+' + delta : delta, x + 9, y - 9);
+      ctx.fillText((delta > 0 ? '+' : '') + formatInfluence(delta), x + 9, y - 9);
     }
   });
   const highlight = hovered ?? (document.activeElement === canvas ? selected : null);
@@ -640,7 +654,8 @@ function showPoint(index) {
     const black = totals[1][index];
     const white = totals[2][index];
     detail = coordinate(index) + ' · ' + (color ? stoneName(color) + ' камень' :
-      'чёрные ' + black + ' · белые ' + white + ' · разность ' + (black - white));
+      'чёрные ' + formatInfluence(black) + ' · белые ' + formatInfluence(white) +
+      ' · разность ' + formatInfluence(black - white));
   }
   get('point').textContent = detail;
   const symbols = ['0', '1', '—', '?'];
@@ -694,7 +709,7 @@ function updateMatrices() {
 }
 
 function updateInfluenceSummary(frame, manual) {
-  const counts = Array(9).fill(0);
+  const counts = Array(17).fill(0);
   let black = 0;
   let white = 0;
   let other = 0;
@@ -703,14 +718,18 @@ function updateInfluenceSummary(frame, manual) {
     black += totals[1][index];
     white += totals[2][index];
     const value = manual ? manualValueAt(frame, index) : differenceAt(index);
-    if (Number.isInteger(value) && value >= -4 && value <= 4) counts[value + 4]++;
+    if (Number.isInteger(value * 2) && value >= -4 && value <= 4) counts[value * 2 + 8]++;
     else other++;
   });
-  get('black-total').textContent = black;
-  get('white-total').textContent = white;
+  get('black-total').textContent = formatInfluence(black);
+  get('white-total').textContent = formatInfluence(white);
   const balance = black - white;
-  get('influence-balance').textContent = balance > 0 ? '+' + balance : balance;
-  counts.forEach((count, index) => { get('influence-count-' + (index - 4)).textContent = count; });
+  get('influence-balance').textContent = (balance > 0 ? '+' : '') + formatInfluence(balance);
+  counts.forEach((count, index) => {
+    const value = index / 2 - 4;
+    get('influence-count-' + value).textContent = count;
+    if (!Number.isInteger(value)) get('influence-row-' + value).hidden = count === 0;
+  });
   get('influence-other').textContent = other;
   get('influence-other-row').hidden = other === 0;
   get('manual-distribution').hidden = !manual;
@@ -724,10 +743,9 @@ function render() {
   const manual = manualMode();
   get('clear').disabled = !frame.board.some(Boolean) && !frame.paint.some(Number.isFinite);
   get('paint-controls').hidden = !manual;
-  get('paint-plus').ariaPressed = String(paintDelta === 1);
-  get('paint-minus').ariaPressed = String(paintDelta === -1);
+  for (const [id, step] of paintSteps) get(id).ariaPressed = String(paintDelta === step);
   for (const id of ['tool', 'influence', 'numbers']) get(id).disabled = manual;
-  get('status').textContent = manual ? 'Выберите +1 или −1 и нажмите на свободный пункт.' :
+  get('status').textContent = manual ? 'Выберите шаг и нажмите на свободный пункт.' :
     get('tool').value === 'alternate' ?
     'Следующий камень — ' + stoneName(position().next) + '.' : '';
   draw();
@@ -803,8 +821,9 @@ canvas.addEventListener('keydown', event => {
   hovered = null;
   draw();
 });
-get('paint-plus').onclick = () => { paintDelta = 1; render(); };
-get('paint-minus').onclick = () => { paintDelta = -1; render(); };
+for (const [id, step] of paintSteps) {
+  get(id).onclick = () => { paintDelta = step; render(); };
+}
 get('first').onclick = () => goTo(0);
 get('back').onclick = () => goTo(cursor - 1);
 get('forward').onclick = () => goTo(cursor + 1);
