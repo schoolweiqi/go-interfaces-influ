@@ -7,12 +7,23 @@
 <style>
 :root { color-scheme: light; font: 16px system-ui, sans-serif; color: #282218; background: #f7f3ea; }
 body { margin: 0; }
-main { max-width: 740px; margin: auto; padding: 16px; }
+main { max-width: 1012px; margin: auto; padding: 16px; }
 h1 { font-family: Georgia, serif; font-size: clamp(1.6rem, 5vw, 2.4rem); margin: 0 0 14px; }
 nav, .options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; }
 button, select { font: inherit; padding: 6px 10px; border: 1px solid #b9a98d; border-radius: 6px; background: #fffdf7; color: inherit; }
 button:disabled { opacity: .45; }
 button:focus-visible, select:focus-visible, canvas:focus-visible, input:focus-visible { outline: 2px solid #3159a1; outline-offset: 2px; }
+.board-layout { display: grid; grid-template-columns: minmax(0, 740px) minmax(220px, 1fr);
+  align-items: start; gap: 16px; }
+.influence-summary { padding: 14px; border: 1px solid #b9a98d; border-radius: 8px; background: #fffdf7;
+  font-variant-numeric: tabular-nums; }
+.influence-summary dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; margin: 10px 0 16px; }
+.influence-summary dd { margin: 0; text-align: right; }
+.influence-summary table { width: 100%; border-collapse: collapse; }
+.influence-summary th, .influence-summary td { padding: 3px 4px; border-bottom: 1px solid #e8dfd0; text-align: right; }
+.influence-summary th:first-child { text-align: left; }
+.influence-summary caption { text-align: left; margin-bottom: 5px; font-weight: bold; }
+@media (max-width: 680px) { .board-layout { grid-template-columns: minmax(0, 1fr); } }
 canvas { display: block; width: 100%; height: auto; border-radius: 8px; cursor: crosshair; }
 p { margin: 8px 0; }
 .legend { color: #544936; font-size: .9rem; }
@@ -61,7 +72,34 @@ textarea { box-sizing: border-box; width: 100%; min-height: 14rem; resize: verti
     <label><input type="checkbox" id="mirror" checked> Зеркало</label>
     <label><input type="checkbox" id="numbers"> Числа</label>
   </div>
-  <canvas id="board" width="800" height="800" tabindex="0" aria-label="Гобан 19 на 19. Стрелки выбирают пункт, Enter применяет выбранный инструмент."></canvas>
+  <div class="board-layout">
+    <canvas id="board" width="800" height="800" tabindex="0" aria-label="Гобан 19 на 19. Стрелки выбирают пункт, Enter применяет выбранный инструмент."></canvas>
+    <aside class="influence-summary" aria-labelledby="influence-title">
+      <h2 id="influence-title">Расчётное влияние</h2>
+      <dl>
+        <dt>Сумма чёрных</dt><dd id="black-total">0</dd>
+        <dt>Сумма белых</dt><dd id="white-total">0</dd>
+        <dt title="Сумма чёрных минус сумма белых">Баланс</dt><dd id="influence-balance">0</dd>
+      </dl>
+      <table>
+        <caption>Свободные пункты</caption>
+        <thead><tr><th scope="col">Разность</th><th scope="col">Пунктов</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">−4</th><td id="influence-count--4">0</td></tr>
+          <tr><th scope="row">−3</th><td id="influence-count--3">0</td></tr>
+          <tr><th scope="row">−2</th><td id="influence-count--2">0</td></tr>
+          <tr><th scope="row">−1</th><td id="influence-count--1">0</td></tr>
+          <tr><th scope="row">0</th><td id="influence-count-0">0</td></tr>
+          <tr><th scope="row">+1</th><td id="influence-count-1">0</td></tr>
+          <tr><th scope="row">+2</th><td id="influence-count-2">0</td></tr>
+          <tr><th scope="row">+3</th><td id="influence-count-3">0</td></tr>
+          <tr><th scope="row">+4</th><td id="influence-count-4">0</td></tr>
+          <tr id="influence-other-row" hidden><th scope="row">Другие значения</th><td id="influence-other">0</td></tr>
+        </tbody>
+      </table>
+      <p class="legend" id="manual-distribution" hidden>Распределение учитывает ручные правки.</p>
+    </aside>
+  </div>
   <section aria-labelledby="matrices-title">
     <div class="options">
       <h2 id="matrices-title">Матрицы позиции и влияния</h2>
@@ -655,6 +693,29 @@ function updateMatrices() {
   }
 }
 
+function updateInfluenceSummary(frame, manual) {
+  const counts = Array(9).fill(0);
+  let black = 0;
+  let white = 0;
+  let other = 0;
+  frame.board.forEach((stone, index) => {
+    if (stone) return;
+    black += totals[1][index];
+    white += totals[2][index];
+    const value = manual ? manualValueAt(frame, index) : differenceAt(index);
+    if (Number.isInteger(value) && value >= -4 && value <= 4) counts[value + 4]++;
+    else other++;
+  });
+  get('black-total').textContent = black;
+  get('white-total').textContent = white;
+  const balance = black - white;
+  get('influence-balance').textContent = balance > 0 ? '+' + balance : balance;
+  counts.forEach((count, index) => { get('influence-count-' + (index - 4)).textContent = count; });
+  get('influence-other').textContent = other;
+  get('influence-other-row').hidden = other === 0;
+  get('manual-distribution').hidden = !manual;
+}
+
 function render() {
   get('step').textContent = 'Шаг ' + cursor + ' из ' + (history.length - 1);
   get('first').disabled = get('back').disabled = cursor === 0;
@@ -671,6 +732,7 @@ function render() {
     'Следующий камень — ' + stoneName(position().next) + '.' : '';
   draw();
   updateMatrices();
+  updateInfluenceSummary(frame, manual);
 }
 
 function goTo(step) {
