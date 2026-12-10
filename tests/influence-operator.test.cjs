@@ -148,3 +148,36 @@ test('Opposing K10 and L10 stones with three liberties match the manual field', 
   const [, black, white] = calculateOperatorInfluence(board, size);
   assert.deepEqual(Array.from(black, (value, index) => value - white[index]), expected);
 });
+
+test('K10 and L9 support shared liberties while white L10 only screens', () => {
+  const board = new Uint8Array(size * size);
+  board[point(9, 9)] = 1;
+  board[point(9, 10)] = 2;
+  board[point(10, 10)] = 1;
+  const rows = [
+    '1100000000000000100',
+    '1110000000000001000',
+    '1111000000000010000',
+    '0111100000000100000',
+    '0011110000001000001',
+    '0001111000010000010',
+    '0000111100100000100',
+    '0000011111000001000',
+    '0000001111000010000',
+    '0000000220000100000',
+    '0000001112011000000',
+    '0000011111211000000',
+    '0000111111211100000',
+    '0001111111011110000',
+    '0011111110001111000',
+    '0111111100000111100',
+    '1111111000000011110',
+    '1111110000000001111',
+    '1111100000000000111',
+  ];
+
+  const [, black, white] = calculateOperatorInfluence(board, size);
+  assert.deepEqual(Array.from(black), Array.from(rows.join(''), Number));
+  assert.ok(white.every(value => value === 0));
+  assert.equal(black[point(7, 9)], black[point(10, 12)]); // K12 and N9 are reflections.
+});
